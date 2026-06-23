@@ -1,0 +1,90 @@
+// ==========================================
+// POWER QUERY M-CODE TRANSFORMATION SCRIPTS
+// Majid Al Futtaim (MAF) Retail Sales Project
+// ==========================================
+//
+// How to use these scripts in Power BI:
+// 1. Go to "Home" tab -> "Get Data" -> "Blank Query".
+// 2. In the Home tab of Power Query Editor, click "Advanced Editor".
+// 3. Delete everything and paste the M-Code for the respective table below.
+// 4. Click "Done". Rename the query to the exact table name (e.g. "Fact_Sales").
+// 5. Repeat for all 4 tables.
+
+// ----------------------------------------------------
+// 1. TABLE: Fact_Sales
+// ----------------------------------------------------
+let
+    Source = Csv.Document(File.Contents("/Users/divyanshgupta/Desktop/Data Analyst/maf_carrefour_uae_sales.csv"),[Delimiter=",", Columns=18, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{
+        {"Order ID", type text}, {"Order Date", type date}, {"Ship Date", type date}, 
+        {"Customer ID", type text}, {"Customer Name", type text}, {"Customer Segment", type text}, 
+        {"Region", type text}, {"City / Area", type text}, {"Product ID", type text}, 
+        {"Product Name", type text}, {"Category", type text}, {"Sub-Category", type text}, 
+        {"Quantity", Int64.Type}, {"Sales / Revenue", type number}, {"Discount", type number}, 
+        {"Profit", type number}, {"Cost", type number}, {"Order Priority", type text}
+    }),
+    #"Capitalized Segment" = Table.TransformColumns(#"Changed Type",{{"Customer Segment", Text.TitleCase, type text}}),
+    #"Replaced Category Electronics" = Table.ReplaceValue(#"Capitalized Segment","Electronics","Electronics & Appliances",Replacer.ReplaceText,{"Category"}),
+    #"Replaced Category Groceries" = Table.ReplaceValue(#"Replaced Category Electronics","Groceries","Fresh Food & Groceries",Replacer.ReplaceText,{"Category"}),
+    #"Replaced Null Priority" = Table.ReplaceValue(#"Replaced Category Groceries","", "Unspecified",Replacer.ReplaceText,{"Order Priority"}),
+    #"Replaced Null Discount" = Table.ReplaceValue(#"Replaced Null Priority","", "0",Replacer.ReplaceText,{"Discount"}),
+    #"Changed Discount Type" = Table.TransformColumnTypes(#"Replaced Null Discount",{{"Discount", type number}}),
+    #"Added Date Anomaly Check" = Table.AddColumn(#"Changed Discount Type", "Is_Date_Anomaly", each if [Ship Date] < [Order Date] then 1 else 0),
+    #"Filtered Date Anomalies" = Table.SelectRows(#"Added Date Anomaly Check", each ([Is_Date_Anomaly] = 0)),
+    #"Removed Date Anomaly Column" = Table.RemoveColumns(#"Filtered Date Anomalies",{"Is_Date_Anomaly"}),
+    #"Removed Dimension Columns" = Table.RemoveColumns(#"Removed Date Anomaly Column",{
+        "Customer Name", "Customer Segment", "Product Name", "Category", "Sub-Category", "Region"
+    }),
+    #"Rename City/Area Key" = Table.RenameColumns(#"Removed Dimension Columns",{{"City / Area", "CityAreaKEY"}})
+in
+    #"Rename City/Area Key"
+
+
+// ----------------------------------------------------
+// 2. TABLE: Dim_Customer
+// ----------------------------------------------------
+let
+    Source = Csv.Document(File.Contents("/Users/divyanshgupta/Desktop/Data Analyst/maf_carrefour_uae_sales.csv"),[Delimiter=",", Columns=18, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{
+        {"Customer ID", type text}, {"Customer Name", type text}, {"Customer Segment", type text}
+    }),
+    #"Keep Customer Columns" = Table.SelectColumns(#"Changed Type",{"Customer ID", "Customer Name", "Customer Segment"}),
+    #"Capitalized Segment" = Table.TransformColumns(#"Keep Customer Columns",{{"Customer Segment", Text.TitleCase, type text}}),
+    #"Remove Duplicates" = Table.Distinct(#"Capitalized Segment", {"Customer ID"})
+in
+    #"Remove Duplicates"
+
+
+// ----------------------------------------------------
+// 3. TABLE: Dim_Product
+// ----------------------------------------------------
+let
+    Source = Csv.Document(File.Contents("/Users/divyanshgupta/Desktop/Data Analyst/maf_carrefour_uae_sales.csv"),[Delimiter=",", Columns=18, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{
+        {"Product ID", type text}, {"Product Name", type text}, {"Category", type text}, {"Sub-Category", type text}
+    }),
+    #"Keep Product Columns" = Table.SelectColumns(#"Changed Type",{"Product ID", "Product Name", "Category", "Sub-Category"}),
+    #"Replaced Category Electronics" = Table.ReplaceValue(#"Keep Product Columns","Electronics","Electronics & Appliances",Replacer.ReplaceText,{"Category"}),
+    #"Replaced Category Groceries" = Table.ReplaceValue(#"Replaced Category Electronics","Groceries","Fresh Food & Groceries",Replacer.ReplaceText,{"Category"}),
+    #"Remove Duplicates" = Table.Distinct(#"Replaced Category Groceries", {"Product ID"})
+in
+    #"Remove Duplicates"
+
+
+// ----------------------------------------------------
+// 4. TABLE: Dim_Geography
+// ----------------------------------------------------
+let
+    Source = Csv.Document(File.Contents("/Users/divyanshgupta/Desktop/Data Analyst/maf_carrefour_uae_sales.csv"),[Delimiter=",", Columns=18, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{
+        {"City / Area", type text}, {"Region", type text}
+    }),
+    #"Keep Geo Columns" = Table.SelectColumns(#"Changed Type",{"City / Area", "Region"}),
+    #"Remove Duplicates" = Table.Distinct(#"Keep Geo Columns", {"City / Area"}),
+    #"Rename City Key" = Table.RenameColumns(#"Remove Duplicates",{{"City / Area", "CityAreaKEY"}})
+in
+    #"Rename City Key"
